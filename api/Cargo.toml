@@ -1,0 +1,61 @@
+[package]
+name = "savms"
+version = "0.1.0"
+edition = "2021"
+publish = false
+default-run = "savms-api"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "savms-api"
+path = "src/bin/api.rs"
+
+[[bin]]
+name = "savms-worker"
+path = "src/bin/worker.rs"
+
+[[bin]]
+name = "savms-openapi"
+path = "src/bin/openapi.rs"
+
+[dependencies]
+aes-gcm = "0.10"
+anyhow = "1"
+argon2 = "0.5"
+axum = { version = "0.8", features = ["macros"] }
+axum-extra = { version = "0.10", features = ["cookie"] }
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+dashmap = "6"
+dotenvy = "0.15"
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls-tls", "hostname"] }
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "chrono", "json", "migrate", "macros"] }
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+totp-rs = { version = "5", features = ["gen_secret", "otpauth"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "cors", "timeout", "limit", "set-header", "catch-panic"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+utoipa = { version = "5", features = ["axum_extras", "uuid", "chrono"] }
+utoipa-axum = "0.2"
+time = "0.3"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[dev-dependencies]
+anyhow = "1"
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+# Password hashing is very slow unoptimised; keep debug builds and tests fast.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
