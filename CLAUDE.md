@@ -4,28 +4,49 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project status
 
-Greenfield. The repository currently contains only `SAVMS_Requirements_Specification.docx` (v1.0 draft, 1 Dec 2026) — the source of truth for scope. No code, build tooling or tests exist yet; update this file with real commands once the Rust and Next.js projects are scaffolded.
+Phase 0 (Foundation) is implemented in `api/` (Rust) and `web/` (Next.js 16). Scope comes from `SAVMS_Requirements_Specification.docx`; phased plans are in [docs/](docs/README.md). Decisions so far are in the decisions logs at the end of `docs/frontend/06-*.md` and `docs/backend/06-*.md`:
+- locales: en/fr/pt;
+- live data: the frontend polls (no push at launch);
+- face verification: CompreFace;
+- infrastructure: local PostgreSQL 17 only, no hosting yet;
+- email: Gmail SMTP; SMS and payments are mocked;
+- billing: punches keep recording during the grace period.
 
-To read the spec as text (it contains non-ASCII characters, so force UTF-8 on Windows):
+Requirement IDs (`ORG-`, `ATT-`, `VIS-`, `WFM-`, `SAF-`, `DEV-`, `SEC-`, `COM-`, user stories `US-01..13`) carry priorities P0 (launch), P1 (growth), P2 (enterprise). Reference them in code, tests and commits; don't build P1/P2 features unless asked.
 
-```sh
-PYTHONIOENCODING=utf-8 python -c "import zipfile,re,sys;t=zipfile.ZipFile(sys.argv[1]).read('word/document.xml').decode();print(re.sub(r'<[^>]+>','',re.sub(r'</w:p>','\n',t)))" SAVMS_Requirements_Specification.docx
-```
+Git: work on `dev`, open PRs into `main`. Never add Claude co-author trailers or "Generated with Claude Code" lines to commits or PRs.
 
-Requirement IDs (`ORG-`, `ATT-`, `VIS-`, `WFM-`, `SAF-`, `DEV-`, `SEC-`, `COM-`, user stories `US-01..13`) carry priorities P0 (commercial launch), P1 (growth), P2 (enterprise). Reference these IDs in code, tests and commits; don't build P1/P2 features unless asked.
+## Commands
 
-Phased implementation plans live in [docs/](docs/README.md) (frontend and backend, phases 0–6). Decisions made so far are in the decisions logs at the end of `docs/frontend/06-*.md` and `docs/backend/06-*.md`. Highlights: locales en/fr/pt; the frontend polls (no push at launch); CompreFace for face verification; local Docker Compose only; Gmail SMTP for email; SMS and payments mocked; punches keep recording during billing grace.
+Backend (`api/`; Rust may need `$HOME/.cargo/bin` on PATH):
+- Run: `cargo run --bin savms-api` (port 8080, runs migrations when `MIGRATION_DATABASE_URL` is set) and `cargo run --bin savms-worker` (sends outbox emails). Config is in `api/.env`; see `api/.env.example`.
+- Tests: `cargo test --lib` (no DB). Full suite: `DATABASE_URL=postgres://savms:savms@localhost:5432/savms cargo test`. One test: `cargo test --test api <name>`.
+- Lint: `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`.
+- After any endpoint or DTO change: `cargo run -q --bin savms-openapi > openapi/openapi.json`, then in `web/` run `npm run gen:api`.
+
+Frontend (`web/`):
+- `npm run dev` (port 3000; proxies `/api/v1/*` to `API_ORIGIN`, default `http://127.0.0.1:8080`).
+- `npm test` (Vitest), `npx vitest run tests/<file>`, `npm run typecheck`, `npm run lint`, `npm run build`.
+- Next.js 16 differs from older versions: read `web/node_modules/next/dist/docs/` before using unfamiliar APIs. Middleware is now `proxy.ts`. `cacheComponents` is on, so wrap `useSearchParams` users in `<Suspense>`.
+
+Local database: PostgreSQL 17 Windows service on :5432. Roles: `savms` (schema owner, createdb, used by tests) and `savms_app` (the API's runtime role, subject to RLS).
+
+## How the code fits together
+
+- **Tenant isolation:** every tenant-owned table has `tenant_id`, composite FKs include it, and RLS policies filter on `app_tenant_id()`. Run tenant work inside `db::tenant_tx(pool, tenant, user)`, which sets `app.tenant_id`/`app.user_id` for the transaction. Without it, RLS returns no rows. `users`, `sessions`, `password_resets` and `outbox` are global (no RLS); pre-tenant lookups such as invitation tokens go through `security definer` functions.
+- **Auth extractors** (`api/src/auth/extractor.rs`):
+  - `PendingSession`: any live session.
+  - `AuthUserAllowEnrolment`: MFA passed; privileged users may not have enrolled yet. Used by `/me` and MFA enrolment.
+  - `AuthUser`: everything else. Privileged roles (`roles.privileged`) must have MFA enrolled.
+- **Permissions:** the catalogue is in `api/src/authz.rs` and built-in role grants are seeded in the migration; a unit test keeps them in sync. Check permissions in handlers with `user.perms.require(perm, Scope)`. `web/lib/auth/permissions.ts` mirrors the logic for the UI only.
+- **Side effects and audit:** emails go through `outbox::enqueue` in the same transaction as the change. Auditable changes call `audit::record` in that transaction too. `audit_events` is append-only, enforced by a trigger and revoked grants.
+- **Errors:** handlers return `AppResult<T>`. `AppError` renders problem+json with a `code` and `correlation_id`. The frontend maps `code` to `errors.<code>` translation keys (`web/lib/i18n`).
+- **Frontend data:** `web/lib/api/client.ts` wraps fetch. Types come from `lib/api/schema.d.ts`, which is generated, so don't hand-edit it. Tenant data query keys use `tenantKey(tenantId, ...)`. `components/auth-gate.tsx` routes users to login, MFA, MFA setup or onboarding as needed.
+- **Translations:** UI text is in `web/lib/i18n/messages/{en,fr,pt}.ts`, with `en.ts` as the source of the key types. Email templates are standalone HTML files in `api/templates/email/{name}.{locale}.html`, embedded at compile time.
 
 ## Product
 
 SAVMS = Staff Attendance & Visitor Management: multi-tenant SaaS for staff timekeeping (QR/PIN/face, later fingerprint/RFID/GPS), shifts and timesheets, visitor invitations/check-in, emergency occupancy roll call, device/kiosk management and subscriptions. Out of scope: payroll/HR engines, CCTV, continuous employee tracking.
-
-## Planned architecture
-
-- **Modular Rust monolith + background worker** (not microservices): Axum, Tokio, SQLx, Serde, tracing, generated OpenAPI.
-- **Next.js** (App Router, TypeScript, PWA) web UI. It must not hold business logic — Rust owns all business rules and authorization.
-- **PostgreSQL** is the source of truth; object storage for documents; Redis optional (rate limits/cache only, never the attendance ledger). Outbox table for notifications/webhooks.
-- REST JSON API under `/api/v1`: UUIDs, ISO 8601, cursor pagination, correlation IDs, problem-JSON errors. Status codes: 201 created, 400 malformed, 401/403 auth, 409 state conflict, 422 policy violation, 429 throttled. Idempotency keys: same key + same payload returns the original result; mismatched payload returns 409.
 
 ## Invariants that span the codebase
 
