@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* Design tokens. Contrast pairs used for text meet WCAG 2.2 AA on white. */
+@theme {
+  --color-brand-50: #eff6ff;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+  --color-brand-800: #1e3a8a;
+
+  --color-danger-50: #fef2f2;
+  --color-danger-600: #dc2626;
+  --color-danger-700: #b91c1c;
+  --color-danger-800: #991b1b;
+
+  --color-success-50: #f0fdf4;
+  --color-success-600: #16a34a;
+  --color-success-800: #166534;
+
+  --color-warning-50: #fffbeb;
+  --color-warning-600: #d97706;
+  --color-warning-800: #92400e;
+
+  --color-ink: #111827;
+  --color-ink-muted: #4b5563;
+  --color-line: #d1d5db;
+  --color-surface: #f4f5f7;
+  --color-surface-muted: #f3f4f6;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+html {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+/* Visible focus everywhere, for keyboard users. */
+:focus-visible {
+  outline: 3px solid var(--color-brand-600);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

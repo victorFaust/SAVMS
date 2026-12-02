@@ -28,7 +28,11 @@ Microservices are explicitly out of scope at launch. A module is extracted into 
 | SMS | Mock adapter (logs to the dev console) | Provider chosen later |
 | Payments | Mock billing adapter | Provider chosen later |
 
-## Workspace layout (proposed)
+## Workspace layout
+
+> **As built (Phase 0):** a single crate `api/` with modules under `src/` and three binaries (`savms-api`, `savms-worker`, `savms-openapi`). Split into a Cargo workspace if compile times or boundaries demand it. Queries use SQLx runtime functions rather than compile-time macros, so building needs no database. PostgreSQL runs locally as a Windows service, not in Docker.
+
+### Original proposal
 
 ```
 api/
