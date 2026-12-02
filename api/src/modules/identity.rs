@@ -118,7 +118,10 @@ async fn login(
     if user.locked_until.is_some_and(|t| t > Utc::now()) {
         return Err(AppError::Unauthorized("account_locked"));
     }
-    if !crypto::verify_password(&req.password, user.password_hash.as_deref().unwrap_or_default()) {
+    if !crypto::verify_password(
+        &req.password,
+        user.password_hash.as_deref().unwrap_or_default(),
+    ) {
         sqlx::query(
             "update users set failed_logins = failed_logins + 1,
                     locked_until = case when failed_logins + 1 >= $2 then now() + make_interval(mins => $3) end
@@ -138,7 +141,12 @@ async fn login(
 
     let tenant = first_active_tenant(&state, user.id).await?;
     let token = session::create(&state.db, user.id, tenant, !user.mfa_enabled).await?;
-    Ok((with_session(jar, token, &state), Json(LoginResponse { mfa_required: user.mfa_enabled })))
+    Ok((
+        with_session(jar, token, &state),
+        Json(LoginResponse {
+            mfa_required: user.mfa_enabled,
+        }),
+    ))
 }
 
 #[utoipa::path(post, path = "/auth/logout", tag = "auth", responses((status = 204)))]
@@ -148,7 +156,10 @@ async fn logout(
     jar: CookieJar,
 ) -> AppResult<(CookieJar, StatusCode)> {
     session::revoke(&state.db, s.id).await?;
-    Ok((jar.add(session::removal_cookie(state.config.cookie_secure)), StatusCode::NO_CONTENT))
+    Ok((
+        jar.add(session::removal_cookie(state.config.cookie_secure)),
+        StatusCode::NO_CONTENT,
+    ))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -167,12 +178,13 @@ async fn switch_tenant(
         return Err(AppError::Unauthorized("mfa_required"));
     }
     let mut tx = db::user_tx(&state.db, s.user_id).await?;
-    let ok: Option<String> =
-        sqlx::query_scalar("select status from tenant_memberships where tenant_id = $1 and user_id = $2")
-            .bind(req.tenant_id)
-            .bind(s.user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let ok: Option<String> = sqlx::query_scalar(
+        "select status from tenant_memberships where tenant_id = $1 and user_id = $2",
+    )
+    .bind(req.tenant_id)
+    .bind(s.user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     if ok.as_deref() != Some("active") {
         return Err(AppError::Forbidden("membership_inactive"));
     }
@@ -249,7 +261,10 @@ async fn start_mfa_enrolment(
     AuthUserAllowEnrolment(user): AuthUserAllowEnrolment,
 ) -> AppResult<Json<MfaEnrolmentStart>> {
     if user.mfa_enabled {
-        return Err(AppError::conflict("mfa_already_enabled", "MFA is already enabled"));
+        return Err(AppError::conflict(
+            "mfa_already_enabled",
+            "MFA is already enabled",
+        ));
     }
     let email: String = sqlx::query_scalar("select email::text from users where id = $1")
         .bind(user.user_id)
@@ -258,10 +273,16 @@ async fn start_mfa_enrolment(
     let secret = mfa::new_secret();
     sqlx::query("update users set mfa_pending_secret = $2, updated_at = now() where id = $1")
         .bind(user.user_id)
-        .bind(crypto::encrypt(&state.config.encryption_key, secret.as_bytes())?)
+        .bind(crypto::encrypt(
+            &state.config.encryption_key,
+            secret.as_bytes(),
+        )?)
         .execute(&state.db)
         .await?;
-    Ok(Json(MfaEnrolmentStart { otpauth_url: mfa::otpauth_url(&secret, &email)?, secret }))
+    Ok(Json(MfaEnrolmentStart {
+        otpauth_url: mfa::otpauth_url(&secret, &email)?,
+        secret,
+    }))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -283,11 +304,15 @@ async fn confirm_mfa_enrolment(
             .bind(user.user_id)
             .fetch_one(&state.db)
             .await?;
-    let pending = pending.ok_or_else(|| AppError::unprocessable("no_pending_enrolment", "start enrolment first"))?;
+    let pending = pending
+        .ok_or_else(|| AppError::unprocessable("no_pending_enrolment", "start enrolment first"))?;
     let secret = String::from_utf8(crypto::decrypt(&state.config.encryption_key, &pending)?)
         .map_err(|e| AppError::Internal(e.into()))?;
     if !mfa::verify(&secret, &email, &req.code) {
-        return Err(AppError::unprocessable("invalid_mfa_code", "the code is incorrect or expired"));
+        return Err(AppError::unprocessable(
+            "invalid_mfa_code",
+            "the code is incorrect or expired",
+        ));
     }
 
     let codes = mfa::recovery_codes();
@@ -319,7 +344,12 @@ async fn confirm_mfa_enrolment(
     session::revoke(&mut *tx, user.session_id).await?;
     let token = session::create(&mut *tx, user.user_id, Some(user.tenant_id), true).await?;
     tx.commit().await?;
-    Ok((with_session(jar, token, &state), Json(MfaEnrolmentDone { recovery_codes: codes })))
+    Ok((
+        with_session(jar, token, &state),
+        Json(MfaEnrolmentDone {
+            recovery_codes: codes,
+        }),
+    ))
 }
 
 // ------------------------------------------------------------------ password reset
@@ -355,7 +385,11 @@ async fn forgot_password(
         outbox::enqueue(
             &mut tx,
             None,
-            &Message::Email(EmailMessage { to: email, locale, template: Template::PasswordReset { link } }),
+            &Message::Email(EmailMessage {
+                to: email,
+                locale,
+                template: Template::PasswordReset { link },
+            }),
         )
         .await?;
         tx.commit().await?;
@@ -385,7 +419,9 @@ async fn reset_password(
     .bind(crypto::token_hash(&req.token))
     .fetch_optional(&mut *tx)
     .await?;
-    let user_id = user_id.ok_or_else(|| AppError::unprocessable("invalid_token", "this link is invalid or has expired"))?;
+    let user_id = user_id.ok_or_else(|| {
+        AppError::unprocessable("invalid_token", "this link is invalid or has expired")
+    })?;
     sqlx::query(
         "update users set password_hash = $2, failed_logins = 0, locked_until = null, updated_at = now()
          where id = $1",
@@ -447,7 +483,10 @@ pub struct Me {
 }
 
 #[utoipa::path(get, path = "/me", tag = "identity", responses((status = 200, body = Me)))]
-async fn me(State(state): State<AppState>, AuthUserAllowEnrolment(user): AuthUserAllowEnrolment) -> AppResult<Json<Me>> {
+async fn me(
+    State(state): State<AppState>,
+    AuthUserAllowEnrolment(user): AuthUserAllowEnrolment,
+) -> AppResult<Json<Me>> {
     let (email, full_name, locale, mfa_enabled): (String, String, String, bool) = sqlx::query_as(
         "select email::text, full_name, locale, mfa_enabled_at is not null from users where id = $1",
     )
@@ -487,7 +526,13 @@ async fn me(State(state): State<AppState>, AuthUserAllowEnrolment(user): AuthUse
 
     Ok(Json(Me {
         mfa_enrolment_required: user.mfa_enrolment_required(),
-        user: MeUser { id: user.user_id, email, full_name, locale, mfa_enabled },
+        user: MeUser {
+            id: user.user_id,
+            email,
+            full_name,
+            locale,
+            mfa_enabled,
+        },
         tenant,
         memberships,
         roles,
@@ -508,7 +553,10 @@ pub struct RoleView {
 }
 
 #[utoipa::path(get, path = "/roles", tag = "identity", responses((status = 200, body = Vec<RoleView>)))]
-async fn list_roles(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Vec<RoleView>>> {
+async fn list_roles(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<RoleView>>> {
     user.perms.require_any("roles.read")?;
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
     let roles: Vec<RoleView> = sqlx::query_as(
@@ -574,7 +622,10 @@ async fn list_users(
     } else {
         None
     };
-    Ok(Json(Page { items: rows, next_cursor }))
+    Ok(Json(Page {
+        items: rows,
+        next_cursor,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -600,8 +651,12 @@ async fn invite_user(
     Json(req): Json<InviteRequest>,
 ) -> AppResult<(StatusCode, Json<InviteResponse>)> {
     let email = validate::email(&req.email)?;
-    let scope = Scope::from_parts(&req.scope_type, req.scope_id)
-        .ok_or_else(|| AppError::unprocessable("invalid_scope", "scope_type/scope_id combination is invalid"))?;
+    let scope = Scope::from_parts(&req.scope_type, req.scope_id).ok_or_else(|| {
+        AppError::unprocessable(
+            "invalid_scope",
+            "scope_type/scope_id combination is invalid",
+        )
+    })?;
     user.perms.require("users.invite", scope)?;
 
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
@@ -613,25 +668,37 @@ async fn invite_user(
     .bind(&req.role_key)
     .fetch_optional(&mut *tx)
     .await?;
-    let (role_id, role_perms) = role.ok_or_else(|| AppError::unprocessable("unknown_role", "role does not exist"))?;
+    let (role_id, role_perms) =
+        role.ok_or_else(|| AppError::unprocessable("unknown_role", "role does not exist"))?;
     // No privilege escalation: you can only grant permissions you hold for that scope.
     if let Some(p) = role_perms.iter().find(|p| !user.perms.can(p, scope)) {
-        return Err(AppError::Forbidden(if p.is_empty() { "forbidden" } else { "cannot_grant_role" }));
+        return Err(AppError::Forbidden(if p.is_empty() {
+            "forbidden"
+        } else {
+            "cannot_grant_role"
+        }));
     }
     // Scope target must belong to this tenant (RLS hides other tenants' rows).
     let scope_exists = match scope {
         Scope::Tenant => true,
-        Scope::Site(id) => sqlx::query_scalar("select exists(select 1 from sites where id = $1)")
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await?,
-        Scope::Department(id) => sqlx::query_scalar("select exists(select 1 from departments where id = $1)")
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await?,
+        Scope::Site(id) => {
+            sqlx::query_scalar("select exists(select 1 from sites where id = $1)")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?
+        }
+        Scope::Department(id) => {
+            sqlx::query_scalar("select exists(select 1 from departments where id = $1)")
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?
+        }
     };
     if !scope_exists {
-        return Err(AppError::unprocessable("invalid_scope", "scope target not found"));
+        return Err(AppError::unprocessable(
+            "invalid_scope",
+            "scope target not found",
+        ));
     }
 
     let already_member: bool = sqlx::query_scalar(
@@ -643,7 +710,10 @@ async fn invite_user(
     .fetch_one(&mut *tx)
     .await?;
     if already_member {
-        return Err(AppError::conflict("already_member", "this person is already a member"));
+        return Err(AppError::conflict(
+            "already_member",
+            "this person is already a member",
+        ));
     }
 
     let token = crypto::new_token();
@@ -696,7 +766,13 @@ async fn invite_user(
     )
     .await?;
     tx.commit().await?;
-    Ok((StatusCode::CREATED, Json(InviteResponse { invitation_id: id, expires_at })))
+    Ok((
+        StatusCode::CREATED,
+        Json(InviteResponse {
+            invitation_id: id,
+            expires_at,
+        }),
+    ))
 }
 
 #[utoipa::path(post, path = "/users/{id}/deactivate", tag = "identity", params(("id" = Uuid, Path)),
@@ -708,7 +784,10 @@ async fn deactivate_user(
 ) -> AppResult<StatusCode> {
     user.perms.require("users.deactivate", Scope::Tenant)?;
     if target == user.user_id {
-        return Err(AppError::conflict("cannot_deactivate_self", "you cannot deactivate yourself"));
+        return Err(AppError::conflict(
+            "cannot_deactivate_self",
+            "you cannot deactivate yourself",
+        ));
     }
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
     // Lock admin memberships so two concurrent deactivations can't remove the last admin.
@@ -723,7 +802,10 @@ async fn deactivate_user(
     .fetch_all(&mut *tx)
     .await?;
     if admins.contains(&target) && admins.len() <= 1 {
-        return Err(AppError::conflict("last_admin", "a tenant must keep at least one admin"));
+        return Err(AppError::conflict(
+            "last_admin",
+            "a tenant must keep at least one admin",
+        ));
     }
     let updated = sqlx::query(
         "update tenant_memberships set status = 'deactivated' where tenant_id = $1 and user_id = $2 and status = 'active'",
@@ -740,8 +822,11 @@ async fn deactivate_user(
         .bind(user.tenant_id)
         .execute(&mut *tx)
         .await?;
-    audit::record(&mut tx, AuditEvent::user(user.tenant_id, user.user_id, "user.deactivated").target("user", target))
-        .await?;
+    audit::record(
+        &mut tx,
+        AuditEvent::user(user.tenant_id, user.user_id, "user.deactivated").target("user", target),
+    )
+    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -792,18 +877,26 @@ async fn load_invitation(state: &AppState, token: &str) -> AppResult<(db::Tx, In
 
 #[utoipa::path(get, path = "/invitations/{token}", tag = "identity", params(("token" = String, Path)),
     responses((status = 200, body = InvitationView), (status = 404, body = crate::error::Problem)))]
-async fn get_invitation(State(state): State<AppState>, Path(token): Path<String>) -> AppResult<Json<InvitationView>> {
+async fn get_invitation(
+    State(state): State<AppState>,
+    Path(token): Path<String>,
+) -> AppResult<Json<InvitationView>> {
     let (mut tx, inv) = load_invitation(&state, &token).await?;
     let tenant_name: String = sqlx::query_scalar("select name from tenants where id = $1")
         .bind(inv.tenant_id)
         .fetch_one(&mut *tx)
         .await?;
-    let existing_account: bool = sqlx::query_scalar("select exists(select 1 from users where email = $1)")
-        .bind(&inv.email)
-        .fetch_one(&mut *tx)
-        .await?;
+    let existing_account: bool =
+        sqlx::query_scalar("select exists(select 1 from users where email = $1)")
+            .bind(&inv.email)
+            .fetch_one(&mut *tx)
+            .await?;
     tx.rollback().await?;
-    Ok(Json(InvitationView { tenant_name, email: inv.email, existing_account }))
+    Ok(Json(InvitationView {
+        tenant_name,
+        email: inv.email,
+        existing_account,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -840,11 +933,13 @@ async fn accept_invitation(
         }
         None => {
             validate::password(&req.password)?;
-            let full_name = validate::name("full_name", req.full_name.as_deref().unwrap_or_default())?;
-            let locale: String = sqlx::query_scalar("select default_locale from tenants where id = $1")
-                .bind(inv.tenant_id)
-                .fetch_one(&mut *tx)
-                .await?;
+            let full_name =
+                validate::name("full_name", req.full_name.as_deref().unwrap_or_default())?;
+            let locale: String =
+                sqlx::query_scalar("select default_locale from tenants where id = $1")
+                    .bind(inv.tenant_id)
+                    .fetch_one(&mut *tx)
+                    .await?;
             let id = new_id();
             sqlx::query("insert into users (id, email, password_hash, full_name, locale) values ($1, $2, $3, $4, $5)")
                 .bind(id)
@@ -897,5 +992,10 @@ async fn accept_invitation(
     .await?;
     let token = session::create(&mut *tx, user_id, Some(inv.tenant_id), !mfa_enabled).await?;
     tx.commit().await?;
-    Ok((with_session(jar, token, &state), Json(LoginResponse { mfa_required: mfa_enabled })))
+    Ok((
+        with_session(jar, token, &state),
+        Json(LoginResponse {
+            mfa_required: mfa_enabled,
+        }),
+    ))
 }

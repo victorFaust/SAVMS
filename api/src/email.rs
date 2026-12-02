@@ -18,8 +18,14 @@ pub struct EmailMessage {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "name", rename_all = "snake_case")]
 pub enum Template {
-    Invitation { tenant_name: String, inviter_name: String, link: String },
-    PasswordReset { link: String },
+    Invitation {
+        tenant_name: String,
+        inviter_name: String,
+        link: String,
+    },
+    PasswordReset {
+        link: String,
+    },
 }
 
 pub struct Rendered {
@@ -60,7 +66,11 @@ fn fill(src: &str, vars: &[(&str, &str)]) -> String {
 }
 
 fn unescape_html(v: &str) -> String {
-    v.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+    v.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
 }
 
 /// Plain-text alternative: drop the <head>, turn links and block ends into text, strip tags.
@@ -78,7 +88,11 @@ fn to_text(html: &str) -> String {
             '>' if in_tag => {
                 in_tag = false;
                 let t = tag.to_lowercase();
-                if t.starts_with("/p") || t.starts_with("/h1") || t.starts_with("br") || t.starts_with("/tr") {
+                if t.starts_with("/p")
+                    || t.starts_with("/h1")
+                    || t.starts_with("br")
+                    || t.starts_with("/tr")
+                {
                     out.push('\n');
                 }
             }
@@ -96,9 +110,17 @@ fn to_text(html: &str) -> String {
 
 pub fn render(msg: &EmailMessage) -> Rendered {
     let (name, vars): (&str, Vec<(&str, &str)>) = match &msg.template {
-        Template::Invitation { tenant_name, inviter_name, link } => (
+        Template::Invitation {
+            tenant_name,
+            inviter_name,
+            link,
+        } => (
             "invitation",
-            vec![("tenant_name", tenant_name), ("inviter_name", inviter_name), ("link", link)],
+            vec![
+                ("tenant_name", tenant_name),
+                ("inviter_name", inviter_name),
+                ("link", link),
+            ],
         ),
         Template::PasswordReset { link } => ("password_reset", vec![("link", link)]),
     };
@@ -109,7 +131,11 @@ pub fn render(msg: &EmailMessage) -> Rendered {
         .map(|(t, _)| unescape_html(t.trim()))
         .unwrap_or_else(|| "SAVMS".into());
     let text = to_text(&html);
-    Rendered { subject, html, text }
+    Rendered {
+        subject,
+        html,
+        text,
+    }
 }
 
 pub struct EmailSender {
@@ -129,7 +155,10 @@ impl EmailSender {
         }
         Ok(Self {
             transport: builder.build(),
-            from: cfg.from.parse().context("EMAIL_FROM is not a valid mailbox")?,
+            from: cfg
+                .from
+                .parse()
+                .context("EMAIL_FROM is not a valid mailbox")?,
         })
     }
 
@@ -161,11 +190,21 @@ mod tests {
                     link: "https://x/invite?token=abc".into(),
                 },
             });
-            assert!(r.html.contains("Acme &lt;Bank&gt;"), "{locale}: value not escaped");
+            assert!(
+                r.html.contains("Acme &lt;Bank&gt;"),
+                "{locale}: value not escaped"
+            );
             assert!(!r.html.contains("{{"), "{locale}: unfilled placeholder");
-            assert!(r.subject.contains("Acme <Bank>"), "{locale}: subject {}", r.subject);
+            assert!(
+                r.subject.contains("Acme <Bank>"),
+                "{locale}: subject {}",
+                r.subject
+            );
             assert!(r.text.contains("https://x/invite?token=abc"), "{locale}");
-            assert!(!r.text.contains("<a ") && !r.text.contains("</"), "{locale}: tags left in text");
+            assert!(
+                !r.text.contains("<a ") && !r.text.contains("</"),
+                "{locale}: tags left in text"
+            );
         }
     }
 
@@ -174,7 +213,9 @@ mod tests {
         let r = render(&EmailMessage {
             to: "a@b.c".into(),
             locale: "en".into(),
-            template: Template::PasswordReset { link: "https://x/reset".into() },
+            template: Template::PasswordReset {
+                link: "https://x/reset".into(),
+            },
         });
         assert_eq!(r.subject, "Reset your SAVMS password");
         assert!(r.html.starts_with("<!doctype html>"));

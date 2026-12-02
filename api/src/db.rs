@@ -22,17 +22,22 @@ pub async fn connect(url: &str) -> anyhow::Result<PgPool> {
 
 pub async fn migrate(owner_url: &str) -> anyhow::Result<()> {
     let pool = connect(owner_url).await?;
-    sqlx::migrate!("./migrations").run(&pool).await.context("running migrations")?;
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .context("running migrations")?;
     pool.close().await;
     Ok(())
 }
 
 async fn set_context(tx: &mut Tx, tenant: Option<Uuid>, user: Option<Uuid>) -> sqlx::Result<()> {
-    sqlx::query("select set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)")
-        .bind(tenant.map(|t| t.to_string()).unwrap_or_default())
-        .bind(user.map(|u| u.to_string()).unwrap_or_default())
-        .execute(&mut **tx)
-        .await?;
+    sqlx::query(
+        "select set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)",
+    )
+    .bind(tenant.map(|t| t.to_string()).unwrap_or_default())
+    .bind(user.map(|u| u.to_string()).unwrap_or_default())
+    .execute(&mut **tx)
+    .await?;
     Ok(())
 }
 

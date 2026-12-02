@@ -123,7 +123,10 @@ mod tests {
         Permissions {
             grants: grants
                 .iter()
-                .map(|(p, s)| Grant { permission: p.to_string(), scope: *s })
+                .map(|(p, s)| Grant {
+                    permission: p.to_string(),
+                    scope: *s,
+                })
                 .collect(),
         }
     }
@@ -154,7 +157,10 @@ mod tests {
         let grants_section = sql.split("built-in roles").nth(1).unwrap();
         for word in grants_section.split('\'') {
             if word.contains('.') && !word.contains(' ') && !word.starts_with("0") {
-                assert!(PERMISSIONS.contains(&word), "migration grants unknown permission {word}");
+                assert!(
+                    PERMISSIONS.contains(&word),
+                    "migration grants unknown permission {word}"
+                );
             }
         }
     }

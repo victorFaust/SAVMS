@@ -22,7 +22,12 @@ pub struct SessionRow {
     pub expires_at: DateTime<Utc>,
 }
 
-pub async fn create<'e, E>(db: E, user_id: Uuid, tenant_id: Option<Uuid>, mfa_verified: bool) -> sqlx::Result<String>
+pub async fn create<'e, E>(
+    db: E,
+    user_id: Uuid,
+    tenant_id: Option<Uuid>,
+    mfa_verified: bool,
+) -> sqlx::Result<String>
 where
     E: sqlx::PgExecutor<'e>,
 {
@@ -64,7 +69,10 @@ pub async fn revoke<'e, E: sqlx::PgExecutor<'e>>(db: E, session_id: Uuid) -> sql
     Ok(())
 }
 
-pub async fn revoke_all_for_user<'e, E: sqlx::PgExecutor<'e>>(db: E, user_id: Uuid) -> sqlx::Result<()> {
+pub async fn revoke_all_for_user<'e, E: sqlx::PgExecutor<'e>>(
+    db: E,
+    user_id: Uuid,
+) -> sqlx::Result<()> {
     sqlx::query("update sessions set revoked_at = now() where user_id = $1 and revoked_at is null")
         .bind(user_id)
         .execute(db)

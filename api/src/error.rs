@@ -37,10 +37,16 @@ impl From<sqlx::Error> for AppError {
 
 impl AppError {
     pub fn unprocessable(code: &'static str, detail: impl Into<String>) -> Self {
-        AppError::Unprocessable { code, detail: detail.into() }
+        AppError::Unprocessable {
+            code,
+            detail: detail.into(),
+        }
     }
     pub fn conflict(code: &'static str, detail: impl Into<String>) -> Self {
-        AppError::Conflict { code, detail: detail.into() }
+        AppError::Conflict {
+            code,
+            detail: detail.into(),
+        }
     }
 }
 
@@ -63,7 +69,9 @@ impl IntoResponse for AppError {
             AppError::Unauthorized(c) => (StatusCode::UNAUTHORIZED, c, None),
             AppError::Forbidden(c) => (StatusCode::FORBIDDEN, c, None),
             AppError::NotFound => (StatusCode::NOT_FOUND, "not_found", None),
-            AppError::Conflict { code, detail } => (StatusCode::CONFLICT, code, Some(detail.clone())),
+            AppError::Conflict { code, detail } => {
+                (StatusCode::CONFLICT, code, Some(detail.clone()))
+            }
             AppError::Unprocessable { code, detail } => {
                 (StatusCode::UNPROCESSABLE_ENTITY, code, Some(detail.clone()))
             }

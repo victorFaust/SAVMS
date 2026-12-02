@@ -21,7 +21,12 @@ pub fn request_hash(body: &Value) -> Vec<u8> {
     Sha256::digest(body.to_string().as_bytes()).to_vec()
 }
 
-pub async fn check(tx: &mut Tx, tenant: Uuid, key: &str, body: &Value) -> Result<Outcome, AppError> {
+pub async fn check(
+    tx: &mut Tx,
+    tenant: Uuid,
+    key: &str,
+    body: &Value,
+) -> Result<Outcome, AppError> {
     if key.is_empty() || key.len() > 200 {
         return Err(AppError::BadRequest("invalid Idempotency-Key".into()));
     }
@@ -41,9 +46,10 @@ pub async fn check(tx: &mut Tx, tenant: Uuid, key: &str, body: &Value) -> Result
     .await?;
     match row {
         None => Ok(Outcome::New),
-        Some((hash, status, body_stored)) if hash == request_hash(body) => {
-            Ok(Outcome::Replay { status: status as u16, body: body_stored })
-        }
+        Some((hash, status, body_stored)) if hash == request_hash(body) => Ok(Outcome::Replay {
+            status: status as u16,
+            body: body_stored,
+        }),
         Some(_) => Err(AppError::conflict(
             "idempotency_key_reused",
             "this Idempotency-Key was used with a different request",

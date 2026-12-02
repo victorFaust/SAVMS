@@ -8,12 +8,16 @@ pub const MIN_PASSWORD_LEN: usize = 12;
 pub fn email(v: &str) -> Result<String, AppError> {
     let v = v.trim().to_lowercase();
     let ok = v.len() <= 254
-        && v.split_once('@').is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.'))
+        && v.split_once('@')
+            .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.'))
         && !v.contains(char::is_whitespace);
     if ok {
         Ok(v)
     } else {
-        Err(AppError::unprocessable("invalid_email", "enter a valid email address"))
+        Err(AppError::unprocessable(
+            "invalid_email",
+            "enter a valid email address",
+        ))
     }
 }
 
@@ -30,7 +34,10 @@ pub fn password(v: &str) -> Result<(), AppError> {
 pub fn name(field: &'static str, v: &str) -> Result<String, AppError> {
     let v = v.trim();
     if v.is_empty() || v.chars().count() > 200 {
-        return Err(AppError::unprocessable("invalid_name", format!("{field} must be 1–200 characters")));
+        return Err(AppError::unprocessable(
+            "invalid_name",
+            format!("{field} must be 1–200 characters"),
+        ));
     }
     Ok(v.to_string())
 }
@@ -39,14 +46,22 @@ pub fn locale(v: &str) -> Result<String, AppError> {
     if LOCALES.contains(&v) {
         Ok(v.to_string())
     } else {
-        Err(AppError::unprocessable("invalid_locale", "locale must be en, fr or pt"))
+        Err(AppError::unprocessable(
+            "invalid_locale",
+            "locale must be en, fr or pt",
+        ))
     }
 }
 
 pub fn timezone(v: &str) -> Result<String, AppError> {
     v.parse::<chrono_tz::Tz>()
         .map(|_| v.to_string())
-        .map_err(|_| AppError::unprocessable("invalid_timezone", "timezone must be an IANA name, e.g. Africa/Lagos"))
+        .map_err(|_| {
+            AppError::unprocessable(
+                "invalid_timezone",
+                "timezone must be an IANA name, e.g. Africa/Lagos",
+            )
+        })
 }
 
 #[cfg(test)]

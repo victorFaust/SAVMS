@@ -52,7 +52,10 @@ async fn session_from_parts(parts: &mut Parts, state: &AppState) -> Result<Sessi
 impl FromRequestParts<AppState> for PendingSession {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         if let Some(s) = parts.extensions.get::<PendingSession>() {
             return Ok(s.clone());
         }
@@ -78,7 +81,9 @@ async fn resolve(parts: &mut Parts, state: &AppState) -> Result<AuthUser, AppErr
     if !s.mfa_verified {
         return Err(AppError::Unauthorized("mfa_required"));
     }
-    let tenant_id = s.tenant_id.ok_or(AppError::Forbidden("no_tenant_selected"))?;
+    let tenant_id = s
+        .tenant_id
+        .ok_or(AppError::Forbidden("no_tenant_selected"))?;
 
     let (status, mfa_enabled): (String, bool) =
         sqlx::query_as("select status, mfa_enabled_at is not null from users where id = $1")
@@ -90,12 +95,13 @@ async fn resolve(parts: &mut Parts, state: &AppState) -> Result<AuthUser, AppErr
     }
 
     let mut tx = db::tenant_tx(&state.db, tenant_id, Some(s.user_id)).await?;
-    let member: Option<String> =
-        sqlx::query_scalar("select status from tenant_memberships where tenant_id = $1 and user_id = $2")
-            .bind(tenant_id)
-            .bind(s.user_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let member: Option<String> = sqlx::query_scalar(
+        "select status from tenant_memberships where tenant_id = $1 and user_id = $2",
+    )
+    .bind(tenant_id)
+    .bind(s.user_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     if member.as_deref() != Some("active") {
         return Err(AppError::Forbidden("membership_inactive"));
     }
@@ -116,7 +122,10 @@ async fn resolve(parts: &mut Parts, state: &AppState) -> Result<AuthUser, AppErr
     let grants = rows
         .into_iter()
         .filter_map(|r| {
-            Scope::from_parts(&r.scope_type, r.scope_id).map(|scope| Grant { permission: r.permission, scope })
+            Scope::from_parts(&r.scope_type, r.scope_id).map(|scope| Grant {
+                permission: r.permission,
+                scope,
+            })
         })
         .collect();
 
@@ -135,7 +144,10 @@ async fn resolve(parts: &mut Parts, state: &AppState) -> Result<AuthUser, AppErr
 impl FromRequestParts<AppState> for AuthUserAllowEnrolment {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         resolve(parts, state).await.map(AuthUserAllowEnrolment)
     }
 }
@@ -143,7 +155,10 @@ impl FromRequestParts<AppState> for AuthUserAllowEnrolment {
 impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
         let u = resolve(parts, state).await?;
         if u.mfa_enrolment_required() {
             return Err(AppError::Forbidden("mfa_enrolment_required"));

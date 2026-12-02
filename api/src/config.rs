@@ -67,8 +67,12 @@ impl Config {
             email: EmailConfig {
                 host: var_or("SMTP_HOST", "localhost"),
                 port: var_or("SMTP_PORT", "1025").parse().context("SMTP_PORT")?,
-                username: std::env::var("SMTP_USERNAME").ok().filter(|s| !s.is_empty()),
-                password: std::env::var("SMTP_PASSWORD").ok().filter(|s| !s.is_empty()),
+                username: std::env::var("SMTP_USERNAME")
+                    .ok()
+                    .filter(|s| !s.is_empty()),
+                password: std::env::var("SMTP_PASSWORD")
+                    .ok()
+                    .filter(|s| !s.is_empty()),
                 tls,
                 from: var_or("EMAIL_FROM", "SAVMS <no-reply@savms.local>"),
             },

@@ -28,7 +28,10 @@ struct ApiDoc;
 fn api(state: &AppState) -> OpenApiRouter<AppState> {
     let public = identity::public_router()
         .merge(tenancy::public_router())
-        .layer(middleware::from_fn_with_state(state.clone(), rate_limit::middleware));
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            rate_limit::middleware,
+        ));
     OpenApiRouter::with_openapi(ApiDoc::openapi())
         .merge(public)
         .merge(identity::router())
@@ -52,7 +55,10 @@ async fn live() -> Json<serde_json::Value> {
 async fn ready(State(state): State<AppState>) -> (StatusCode, Json<serde_json::Value>) {
     match sqlx::query("select 1").execute(&state.db).await {
         Ok(_) => (StatusCode::OK, Json(json!({ "status": "ok" }))),
-        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "status": "database_unavailable" }))),
+        Err(_) => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "status": "database_unavailable" })),
+        ),
     }
 }
 
@@ -63,15 +69,33 @@ pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health/live", get(live))
         .route("/health/ready", get(ready))
-        .route("/api/v1/openapi.json", get(move || async move { Json(spec_json.clone()) }))
+        .route(
+            "/api/v1/openapi.json",
+            get(move || async move { Json(spec_json.clone()) }),
+        )
         .nest("/api/v1", api_router)
         .with_state(state)
-        .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::overriding(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")))
-        .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
-        .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_FRAME_OPTIONS,
+            HeaderValue::from_static("DENY"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("no-store"),
+        ))
         .layer(RequestBodyLimitLayer::new(1024 * 1024))
-        .layer(TimeoutLayer::with_status_code(StatusCode::REQUEST_TIMEOUT, Duration::from_secs(30)))
+        .layer(TimeoutLayer::with_status_code(
+            StatusCode::REQUEST_TIMEOUT,
+            Duration::from_secs(30),
+        ))
         .layer(TraceLayer::new_for_http())
         .layer(middleware::from_fn(correlation::middleware))
         .layer(CatchPanicLayer::new())

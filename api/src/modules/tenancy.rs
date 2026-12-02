@@ -50,7 +50,11 @@ fn slugify(name: &str) -> String {
         .join("-");
     let base: String = base.chars().take(40).collect();
     let suffix: u32 = rand::thread_rng().gen_range(1000..10000);
-    if base.is_empty() { format!("org-{suffix}") } else { format!("{base}-{suffix}") }
+    if base.is_empty() {
+        format!("org-{suffix}")
+    } else {
+        format!("{base}-{suffix}")
+    }
 }
 
 // ------------------------------------------------------------------ sign-up
@@ -105,7 +109,10 @@ async fn sign_up(
         .await;
     if let Err(e) = inserted {
         return Err(if is_unique_violation(&e, "users_email_key") {
-            AppError::conflict("email_taken", "an account with this email already exists; sign in instead")
+            AppError::conflict(
+                "email_taken",
+                "an account with this email already exists; sign in instead",
+            )
         } else {
             e.into()
         });
@@ -125,7 +132,11 @@ async fn sign_up(
     .bind(TENANT_ADMIN_ROLE)
     .execute(&mut *tx)
     .await?;
-    audit::record(&mut tx, AuditEvent::user(tenant_id, user_id, "tenant.created").target("tenant", tenant_id)).await?;
+    audit::record(
+        &mut tx,
+        AuditEvent::user(tenant_id, user_id, "tenant.created").target("tenant", tenant_id),
+    )
+    .await?;
     // MFA is not enrolled yet, so the session is "verified"; /me then requires enrolment.
     let token = session::create(&mut *tx, user_id, Some(tenant_id), true).await?;
     tx.commit().await?;
@@ -150,7 +161,8 @@ pub struct TenantView {
     pub created_at: DateTime<Utc>,
 }
 
-const TENANT_COLS: &str = "id, name, slug, status, default_locale, onboarding_completed_at, created_at";
+const TENANT_COLS: &str =
+    "id, name, slug, status, default_locale, onboarding_completed_at, created_at";
 
 #[utoipa::path(get, path = "/tenant", tag = "tenancy", responses((status = 200, body = TenantView)))]
 async fn get_tenant(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<TenantView>> {
@@ -174,9 +186,18 @@ async fn update_tenant(
     user: AuthUser,
     Json(req): Json<UpdateTenantRequest>,
 ) -> AppResult<Json<TenantView>> {
-    user.perms.require("tenant.settings.manage", Scope::Tenant)?;
-    let name = req.name.as_deref().map(|n| validate::name("name", n)).transpose()?;
-    let locale = req.default_locale.as_deref().map(validate::locale).transpose()?;
+    user.perms
+        .require("tenant.settings.manage", Scope::Tenant)?;
+    let name = req
+        .name
+        .as_deref()
+        .map(|n| validate::name("name", n))
+        .transpose()?;
+    let locale = req
+        .default_locale
+        .as_deref()
+        .map(validate::locale)
+        .transpose()?;
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
     let t: TenantView = sqlx::query_as(&format!(
         "update tenants set name = coalesce($2, name), default_locale = coalesce($3, default_locale)
@@ -200,20 +221,32 @@ async fn update_tenant(
 
 #[utoipa::path(post, path = "/tenant/onboarding/complete", tag = "tenancy",
     responses((status = 204), (status = 422, body = crate::error::Problem)))]
-async fn complete_onboarding(State(state): State<AppState>, user: AuthUser) -> AppResult<StatusCode> {
-    user.perms.require("tenant.settings.manage", Scope::Tenant)?;
+async fn complete_onboarding(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<StatusCode> {
+    user.perms
+        .require("tenant.settings.manage", Scope::Tenant)?;
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
-    let has_site: bool = sqlx::query_scalar("select exists(select 1 from sites where status = 'active')")
-        .fetch_one(&mut *tx)
-        .await?;
+    let has_site: bool =
+        sqlx::query_scalar("select exists(select 1 from sites where status = 'active')")
+            .fetch_one(&mut *tx)
+            .await?;
     if !has_site {
-        return Err(AppError::unprocessable("site_required", "create at least one site first"));
+        return Err(AppError::unprocessable(
+            "site_required",
+            "create at least one site first",
+        ));
     }
     sqlx::query("update tenants set onboarding_completed_at = coalesce(onboarding_completed_at, now()) where id = $1")
         .bind(user.tenant_id)
         .execute(&mut *tx)
         .await?;
-    audit::record(&mut tx, AuditEvent::user(user.tenant_id, user.user_id, "tenant.onboarding_completed")).await?;
+    audit::record(
+        &mut tx,
+        AuditEvent::user(user.tenant_id, user.user_id, "tenant.onboarding_completed"),
+    )
+    .await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -233,7 +266,10 @@ pub struct SiteView {
 const SITE_COLS: &str = "id, name, timezone, address, status, created_at";
 
 #[utoipa::path(get, path = "/sites", tag = "tenancy", responses((status = 200, body = Vec<SiteView>)))]
-async fn list_sites(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Vec<SiteView>>> {
+async fn list_sites(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<SiteView>>> {
     user.perms.require_any("sites.read")?;
     let filter = user.perms.site_filter("sites.read");
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
@@ -289,7 +325,11 @@ async fn create_site(
 
 #[utoipa::path(get, path = "/sites/{id}", tag = "tenancy", params(("id" = Uuid, Path)),
     responses((status = 200, body = SiteView), (status = 404, body = crate::error::Problem)))]
-async fn get_site(State(state): State<AppState>, user: AuthUser, Path(id): Path<Uuid>) -> AppResult<Json<SiteView>> {
+async fn get_site(
+    State(state): State<AppState>,
+    user: AuthUser,
+    Path(id): Path<Uuid>,
+) -> AppResult<Json<SiteView>> {
     if !user.perms.can("sites.read", Scope::Site(id)) {
         return Err(AppError::NotFound);
     }
@@ -321,11 +361,22 @@ async fn update_site(
     Json(req): Json<UpdateSiteRequest>,
 ) -> AppResult<Json<SiteView>> {
     user.perms.require("sites.manage", Scope::Site(id))?;
-    let name = req.name.as_deref().map(|n| validate::name("name", n)).transpose()?;
-    let tz = req.timezone.as_deref().map(validate::timezone).transpose()?;
+    let name = req
+        .name
+        .as_deref()
+        .map(|n| validate::name("name", n))
+        .transpose()?;
+    let tz = req
+        .timezone
+        .as_deref()
+        .map(validate::timezone)
+        .transpose()?;
     if let Some(s) = req.status.as_deref() {
         if s != "active" && s != "archived" {
-            return Err(AppError::unprocessable("invalid_status", "status must be active or archived"));
+            return Err(AppError::unprocessable(
+                "invalid_status",
+                "status must be active or archived",
+            ));
         }
     }
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
@@ -368,12 +419,17 @@ pub struct DepartmentView {
 const DEPT_COLS: &str = "id, name, site_id, parent_id, status, created_at";
 
 #[utoipa::path(get, path = "/departments", tag = "tenancy", responses((status = 200, body = Vec<DepartmentView>)))]
-async fn list_departments(State(state): State<AppState>, user: AuthUser) -> AppResult<Json<Vec<DepartmentView>>> {
+async fn list_departments(
+    State(state): State<AppState>,
+    user: AuthUser,
+) -> AppResult<Json<Vec<DepartmentView>>> {
     user.perms.require_any("departments.read")?;
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
-    let rows = sqlx::query_as(&format!("select {DEPT_COLS} from departments order by name"))
-        .fetch_all(&mut *tx)
-        .await?;
+    let rows = sqlx::query_as(&format!(
+        "select {DEPT_COLS} from departments order by name"
+    ))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     Ok(Json(rows))
 }
@@ -443,10 +499,17 @@ async fn update_department(
     Json(req): Json<UpdateDepartmentRequest>,
 ) -> AppResult<Json<DepartmentView>> {
     user.perms.require("departments.manage", Scope::Tenant)?;
-    let name = req.name.as_deref().map(|n| validate::name("name", n)).transpose()?;
+    let name = req
+        .name
+        .as_deref()
+        .map(|n| validate::name("name", n))
+        .transpose()?;
     if let Some(s) = req.status.as_deref() {
         if s != "active" && s != "archived" {
-            return Err(AppError::unprocessable("invalid_status", "status must be active or archived"));
+            return Err(AppError::unprocessable(
+                "invalid_status",
+                "status must be active or archived",
+            ));
         }
     }
     let mut tx = db::tenant_tx(&state.db, user.tenant_id, Some(user.user_id)).await?;
@@ -460,8 +523,12 @@ async fn update_department(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError::NotFound)?;
-    audit::record(&mut tx, AuditEvent::user(user.tenant_id, user.user_id, "department.updated").target("department", id))
-        .await?;
+    audit::record(
+        &mut tx,
+        AuditEvent::user(user.tenant_id, user.user_id, "department.updated")
+            .target("department", id),
+    )
+    .await?;
     tx.commit().await?;
     Ok(Json(dept))
 }

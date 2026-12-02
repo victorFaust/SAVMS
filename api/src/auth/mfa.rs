@@ -10,8 +10,16 @@ fn build(secret_b32: &str, account: &str) -> Result<TOTP> {
     let bytes = Secret::Encoded(secret_b32.to_string())
         .to_bytes()
         .map_err(|e| anyhow!("invalid TOTP secret: {e:?}"))?;
-    TOTP::new(Algorithm::SHA1, 6, 1, 30, bytes, Some(ISSUER.into()), account.into())
-        .map_err(|e| anyhow!("invalid TOTP parameters: {e}"))
+    TOTP::new(
+        Algorithm::SHA1,
+        6,
+        1,
+        30,
+        bytes,
+        Some(ISSUER.into()),
+        account.into(),
+    )
+    .map_err(|e| anyhow!("invalid TOTP parameters: {e}"))
 }
 
 /// New base32 secret.
@@ -37,7 +45,9 @@ pub fn recovery_codes() -> Vec<String> {
     let mut rng = rand::thread_rng();
     (0..10)
         .map(|_| {
-            let mut s: String = (0..8).map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char).collect();
+            let mut s: String = (0..8)
+                .map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char)
+                .collect();
             s.insert(4, '-');
             s
         })
@@ -64,6 +74,8 @@ mod tests {
     fn recovery_codes_shape() {
         let codes = recovery_codes();
         assert_eq!(codes.len(), 10);
-        assert!(codes.iter().all(|c| c.len() == 9 && c.as_bytes()[4] == b'-'));
+        assert!(codes
+            .iter()
+            .all(|c| c.len() == 9 && c.as_bytes()[4] == b'-'));
     }
 }

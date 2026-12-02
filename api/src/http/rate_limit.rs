@@ -20,7 +20,11 @@ pub struct RateLimiter {
 
 impl RateLimiter {
     pub fn new(max: u32, window: Duration) -> Self {
-        Self { window, max, hits: DashMap::new() }
+        Self {
+            window,
+            max,
+            hits: DashMap::new(),
+        }
     }
 
     /// Records a hit for `key`; returns false when over the limit.
@@ -37,7 +41,11 @@ impl RateLimiter {
 
 fn client_ip(req: &Request) -> String {
     // The web app proxies /api to us; trust the first X-Forwarded-For hop in that setup.
-    if let Some(xff) = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
+    if let Some(xff) = req
+        .headers()
+        .get("x-forwarded-for")
+        .and_then(|v| v.to_str().ok())
+    {
         if let Some(first) = xff.split(',').next() {
             return first.trim().to_string();
         }
